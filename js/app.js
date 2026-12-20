@@ -145,44 +145,34 @@ const auth =
 // =====================================================
 
 const defaultCategories = [
+  { name: "식비", emoji: "🍚" },
+  { name: "간식", emoji: "🍪" },
+  { name: "데이트", emoji: "💕" },
+  { name: "생필품", displayName: "일상", emoji: "🏠" },
+  { name: "FLEX", displayName: "플렉스", emoji: "💸" },
+  { name: "쇼핑", emoji: "🛍️" },
+  { name: "미용", emoji: "💇" },
+  { name: "교통", emoji: "🚇" },
+  { name: "play", displayName: "여가", emoji: "🎉" },
+  { name: "의료", emoji: "🩺" }
+].map(category => ({ ...category, isDefault: true }));
 
-  {
-    name: "식비",
-    emoji: "🍚",
-    isDefault: true
-  },
+// 기존 저장 키와 추가 카테고리는 보존하고 첫 적용 때만 기본 순서로 정렬한다.
+function initialCategoryOrder(saved) {
+  const remaining = normalizeNecessitiesCategories(saved);
+  const ordered = defaultCategories.map(base => {
+    const label = categoryLabel(base);
+    let index = remaining.findIndex(item => categoryLabel(item) === label);
+    if (index < 0) {
+      index = remaining.findIndex(item => item.name.toLowerCase() === base.name.toLowerCase());
+    }
+    if (index < 0) return base;
+    const [item] = remaining.splice(index, 1);
+    return { ...item, displayName: label, isDefault: true };
+  });
+  return ordered.concat(remaining);
+}
 
-  {
-    name: "간식",
-    emoji: "🍪",
-    isDefault: true
-  },
-
-  {
-    name: "데이트",
-    emoji: "💕",
-    isDefault: true
-  },
-
-  {
-    name: "생필품",
-    emoji: "🧻",
-    isDefault: true
-  },
-
-  {
-    name: "FLEX",
-    emoji: "💸",
-    isDefault: true
-  },
-
-  {
-    name: "쇼핑",
-    emoji: "🛍️",
-    isDefault: true
-  }
-
-];
 
 
 // =====================================================
@@ -2692,6 +2682,17 @@ function getPersonalGroupBudget(
 // 카테고리 / 프로필
 // =====================================================
 
+function categoryLabel(category) {
+  return category.displayName || category.name;
+}
+
+function categoryNameTaken(name, except) {
+  return categories.some(category =>
+    category !== except &&
+    (category.name === name || categoryLabel(category) === name)
+  );
+}
+
 function getCategoryInfo(
   name
 ) {
@@ -2894,7 +2895,7 @@ function getExpenseDisplayTitle(
 
 
   return (
-    `${category.emoji} ${category.name}`
+    `${category.emoji} ${categoryLabel(category)}`
   );
 
 }
@@ -5629,6 +5630,18 @@ function subscribePartnerProfile() {
 // 지출 실시간 구독
 // =====================================================
 
+function loadSavedCategories(data) {
+  const list = data.categoryOrderVersion >= 1
+    ? data.categories
+    : initialCategoryOrder(data.categories);
+  if (data.categoryOrderVersion >= 2) return list;
+  return list.map(item =>
+    categoryLabel(item) === "일상" && item.emoji === "🧻"
+      ? { ...item, emoji: "🏠" }
+      : item
+  );
+}
+
 function normalizeNecessitiesCategories(categoryList) {
 
   const seenNames =
@@ -5647,7 +5660,7 @@ function normalizeNecessitiesCategories(categoryList) {
     normalized.push({
       ...category,
       name,
-      emoji: name === "생필품" ? "🧻" : category.emoji
+      emoji: category.name === "생활비" ? "🏠" : category.emoji
     });
 
     return normalized;
@@ -6030,8 +6043,7 @@ function subscribeCategories() {
             data.categories.length
           ) {
 
-            categories =
-              data.categories;
+            categories = loadSavedCategories(data);
 
           }
 
@@ -6621,7 +6633,7 @@ function renderCategoryOptions() {
 
 
       option.textContent =
-        `${category.emoji} ${category.name}`;
+        `${category.emoji} ${categoryLabel(category)}`;
 
 
       categoryInput.appendChild(
@@ -9162,7 +9174,7 @@ function renderCategoryRatios(
 
             <strong>
               ${escapeHtml(
-                category.name
+                categoryLabel(category)
               )}
             </strong>
 
@@ -9530,8 +9542,7 @@ function renderTransactionList(
               )}
               ·
               ${escapeHtml(
-                expense.category ||
-                ""
+                expense.category ? categoryLabel(getCategoryInfo(expense.category)) : ""
               )}
             </span>
 
@@ -11203,7 +11214,7 @@ function renderAnnualTagStats(selectedEntries) {
       (map, record) => {
 
         const label =
-          record.category || "기타";
+          categoryLabel(getCategoryInfo(record.category));
 
 
         map[label] =
@@ -11213,7 +11224,7 @@ function renderAnnualTagStats(selectedEntries) {
         return map;
 
       },
-      {}
+      Object.create(null)
     );
 
 
@@ -12030,6 +12041,149 @@ if (
 // 카테고리 설정 목록
 // =====================================================
 
+async function persistCategoryOrder() {
+  const previous = categories;
+  const next = Array.from(categorySettingList.children, row => previous[Number(row.dataset.position)]);
+  if (next.every((item, index) => item === previous[index])) return;
+  categories = next;
+  renderCategorySettingList();
+  renderCategoryOptions();
+  try {
+    await saveCategories(next);
+  } catch (error) {
+    if (categories === next) {
+      categories = previous;
+      renderCategorySettingList();
+      renderCategoryOptions();
+    }
+    console.error(error);
+    alert("순서를 저장하지 못했어요. 다시 시도해주세요.");
+  }
+}
+
+function attachCategoryHandle(row, category, index) {
+  row.dataset.position = index;
+  const handle = document.createElement("button");
+  handle.type = "button";
+  handle.className = "category-drag";
+  handle.textContent = "☰";
+  handle.setAttribute("aria-label", categoryLabel(category) + " 순서 변경 (위아래 방향키)");
+  row.prepend(handle);
+  handle.onkeydown = event => {
+    if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+    event.preventDefault();
+    const up = event.key === "ArrowUp";
+    const sibling = up ? row.previousElementSibling : row.nextElementSibling;
+    if (!sibling) return;
+    if (up) sibling.before(row);
+    else sibling.after(row);
+    persistCategoryOrder();
+    categorySettingList.children[index + (up ? -1 : 1)]?.querySelector(".category-drag")?.focus();
+  };
+  handle.onpointerdown = event => {
+    if (event.button !== 0 || !event.isPrimary || categorySettingList.querySelector(".dragging")) return;
+    event.preventDefault();
+    const list = categorySettingList;
+    const modal = list.closest(".modal-content");
+    const id = event.pointerId;
+    const offset = event.clientY - row.getBoundingClientRect().top;
+    let y = event.clientY;
+    let frame;
+    list.setPointerCapture(id);
+    row.classList.add("dragging");
+    function update() {
+      if (!row.isConnected || !modal.clientHeight) return finish(false);
+      const bounds = modal.getBoundingClientRect();
+      if (y < bounds.top + 44 && modal.scrollTop > 0) modal.scrollTop -= 7;
+      else if (y > bounds.bottom - 44) modal.scrollTop += 7;
+      row.style.transform = "";
+      const center = y - offset + row.offsetHeight / 2;
+      const slot = row.getBoundingClientRect();
+      if (center < slot.top) {
+        while (row.previousElementSibling && center < row.previousElementSibling.getBoundingClientRect().bottom) {
+          row.previousElementSibling.before(row);
+        }
+      } else if (center > slot.bottom) {
+        while (row.nextElementSibling && center > row.nextElementSibling.getBoundingClientRect().top) {
+          row.nextElementSibling.after(row);
+        }
+      }
+      const dy = y - offset - row.getBoundingClientRect().top;
+      row.style.transform = "translateY(" + dy + "px)";
+      frame = requestAnimationFrame(update);
+    }
+    function finish(save) {
+      cancelAnimationFrame(frame);
+      list.onpointermove = list.onpointerup = list.onlostpointercapture = list.onpointercancel = null;
+      if (list.hasPointerCapture(id)) list.releasePointerCapture(id);
+      row.style.transform = "";
+      row.classList.remove("dragging");
+      if (!row.isConnected) return;
+      if (save) persistCategoryOrder();
+      else renderCategorySettingList();
+    }
+    list.onpointermove = e => { if (e.pointerId === id) y = e.clientY; };
+    list.onpointerup = e => {
+      if (e.pointerId !== id) return;
+      y = e.clientY;
+      cancelAnimationFrame(frame);
+      update();
+      finish(true);
+    };
+    list.onpointercancel = list.onlostpointercapture = e => {
+      if (e.pointerId === id) finish(false);
+    };
+    frame = requestAnimationFrame(update);
+  };
+}
+
+function editDefaultCategory(item, category) {
+  const editor = document.createElement("form");
+  editor.className = "category-editor";
+  editor.innerHTML = `
+    <input aria-label="이모지" maxlength="4" placeholder="이모지">
+    <input aria-label="카테고리 이름" maxlength="12" required>
+    <button type="submit" class="category-edit-btn">저장</button>
+    <button type="button" class="category-cancel-btn">취소</button>
+  `;
+  const [emoji, name] = editor.querySelectorAll("input");
+  emoji.value = category.emoji;
+  name.value = categoryLabel(category);
+  const cancel = () => item.replaceChildren(...original);
+  const original = Array.from(item.childNodes);
+  editor.querySelector(".category-cancel-btn").onclick = cancel;
+  editor.onsubmit = async event => {
+    event.preventDefault();
+    const label = name.value.trim();
+    if (!label) return alert("카테고리 이름을 입력해주세요.");
+    if (categoryNameTaken(label, category)) {
+      return alert("이미 같은 이름의 카테고리가 있어요.");
+    }
+    if (!coupleId || !categories.includes(category)) return renderCategorySettingList();
+
+    // 기존 지출과 연결된 name은 유지한다.
+    const updated = { ...category, displayName: label, emoji: emoji.value.trim() || "📌" };
+    const next = categories.map(current => current === category ? updated : current);
+    for (const control of editor.elements) control.disabled = true;
+    try {
+      await saveCategories(next);
+      // 구독 이벤트가 먼저 도착했다면 최신 목록을 유지한다.
+      if (categories.includes(category)) {
+        categories = next;
+        renderCategoryOptions();
+        renderCategorySettingList();
+        renderApp();
+      }
+    } catch (error) {
+      for (const control of editor.elements) control.disabled = false;
+      console.error(error);
+      alert("카테고리를 저장하지 못했어요. 다시 시도해주세요.");
+    }
+  };
+  item.replaceChildren(editor);
+  name.select();
+}
+
 function renderCategorySettingList() {
 
   if (
@@ -12072,7 +12226,7 @@ function renderCategorySettingList() {
 
           <span>
             ${escapeHtml(
-              category.name
+              categoryLabel(category)
             )}
           </span>
 
@@ -12083,9 +12237,10 @@ function renderCategorySettingList() {
           category.isDefault
 
             ? `
-              <span class="category-default-badge">
-                기본
-              </span>
+              <div class="category-actions">
+                <span class="category-default-badge">기본</span>
+                <button type="button" class="category-edit-btn">수정</button>
+              </div>
             `
 
             : `
@@ -12100,6 +12255,11 @@ function renderCategorySettingList() {
         }
       `;
 
+
+      attachCategoryHandle(item, category, index);
+      item.querySelector(".category-edit-btn")?.addEventListener("click", () => {
+        editDefaultCategory(item, category);
+      });
 
       categorySettingList.appendChild(
         item
@@ -12143,7 +12303,7 @@ function renderCategorySettingList() {
 // 카테고리 저장
 // =====================================================
 
-async function saveCategories() {
+async function saveCategories(nextCategories = categories) {
 
   if (
     !coupleId
@@ -12158,7 +12318,8 @@ async function saveCategories() {
     categorySettingsDocRef(),
     {
 
-      categories,
+      categories: nextCategories,
+      categoryOrderVersion: 2,
 
       updatedAt:
         serverTimestamp()
@@ -12209,12 +12370,7 @@ async function addCategory() {
   }
 
 
-  const duplicated =
-    categories.some(
-      (category) =>
-        category.name ===
-        name
-    );
+  const duplicated = categoryNameTaken(name);
 
 
   if (

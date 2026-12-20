@@ -1825,10 +1825,73 @@ select {
     background: #fafafa;
 }
 
+.category-drag {
+    flex: 0 0 32px;
+    min-height: 36px;
+    margin: -6px 0 -6px -7px;
+    background: transparent;
+    color: #76768a;
+    font-size: 17px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+.category-setting-name {
+    flex: 1;
+    overflow-wrap: anywhere;
+}
+
+.category-setting-item.dragging {
+    position: relative;
+    z-index: 2;
+    background: #f4f1ff;
+    border-color: #a79ae0;
+    box-shadow: 0 4px 12px #30265122;
+    pointer-events: none;
+}
+
 .category-setting-item span {
     color: #444;
 
     font-size: 12px;
+}
+
+.category-actions, .category-editor {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.category-editor {
+    width: 100%;
+    min-width: 0;
+}
+
+.category-editor input {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 4px;
+    font-size: 14px;
+}
+
+.category-editor input:first-child {
+    flex: 0 0 42px;
+    text-align: center;
+}
+
+.category-edit-btn, .category-cancel-btn {
+    padding: 7px 9px;
+    border-radius: 7px;
+    font-size: 12px;
+    white-space: nowrap;
+    background: #eeecff;
+    color: #503bae;
+}
+
+.category-cancel-btn {
+    color: #444;
+    background: #eee;
 }
 
 .category-delete-btn {
@@ -3500,12 +3563,12 @@ body.app-mode .person-remaining strong {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: 8px;
     margin-bottom: 9px;
 }
 
-.monthly-group-heading span {
+.monthly-group-heading > .monthly-group-label {
     display: inline-flex;
     align-items: center;
     flex: 0 1 auto;
@@ -3527,7 +3590,7 @@ body.app-mode .person-remaining strong {
     flex: 0 0 auto;
     gap: 5px;
     color: #7c8695;
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 700;
     line-height: 1;
     white-space: nowrap;
@@ -5012,7 +5075,7 @@ body.app-mode .confirmation-modal.show {
 }
 
 /* 넓은 웹 화면에서도 앱과 비슷한 밀도로 읽히게 글자를 조금 키웁니다. */
-body:not(.app-mode) .monthly-group-heading span {
+body:not(.app-mode) .monthly-group-heading > .monthly-group-label {
     font-size: 15px;
 }
 
